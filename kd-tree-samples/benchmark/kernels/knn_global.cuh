@@ -3,7 +3,7 @@
 #include "../../common/kdtree/data.cuh"
 #include "validation.cuh"
 
-// Indices/distances are pre-allocated in global memory (cudaMalloc).
+// Candidates are pre-allocated in global memory (cudaMalloc).
 // Each thread indexes into its own K-sized slice by global thread ID.
 // This is the strategy used by the ray tracer.
 template<int K_VAL>
@@ -11,8 +11,7 @@ __global__ void knn_query_global(
     const Point<3> *tree,
     const size_t    num_points,
     const float    *query_positions,
-    size_t         *all_indices,
-    float          *all_distances,
+    uint64_t       *all_candidates,
     const int       num_queries,
     uint32_t       *validation)
 {
@@ -25,16 +24,9 @@ __global__ void knn_query_global(
         query_positions[tid * 3 + 2]
     };
 
-    size_t *my_indices   = all_indices   + tid * K_VAL;
-    float  *my_distances = all_distances + tid * K_VAL;
+    uint64_t *my_candidates = all_candidates + (size_t)tid * K_VAL;
+    HeapQueryResult<K_VAL> result(my_candidates);
+    knn<Point<3>, HeapQueryResult<K_VAL>>(qp, tree, num_points, &result);
 
-    for (int k = 0; k < K_VAL; k++) {
-        my_indices[k]   = 0;
-        my_distances[k] = INFTY;
-    }
-
-    HeapQueryResult<K_VAL> result{my_indices, my_distances};
-    knn<K_VAL, Point<3>, HeapQueryResult<K_VAL>>(qp, tree, num_points, &result);
-
-    validate_knn<K_VAL>(tree, num_points, qp, my_indices, validation, tid);
+    validate_knn<K_VAL>(tree, num_points, qp, my_candidates, validation, tid);
 }

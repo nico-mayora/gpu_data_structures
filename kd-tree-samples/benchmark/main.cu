@@ -58,8 +58,7 @@ static bool launch_query_kernel(
     uint32_t *d_validation)
 {
     const int blocks = (num_queries + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
-    size_t *d_result_indices   = nullptr;
-    float  *d_result_distances = nullptr;
+    uint64_t *d_result_candidates = nullptr;
 
     switch (strategy) {
         case LOCAL: {
@@ -69,18 +68,16 @@ static bool launch_query_kernel(
             break;
         }
         case GLOBAL: {
-            cudaMalloc(&d_result_indices,   sizeof(size_t) * num_queries * K);
-            cudaMalloc(&d_result_distances, sizeof(float)  * num_queries * K);
+            cudaMalloc(&d_result_candidates, sizeof(uint64_t) * num_queries * K);
             knn_query_global<K><<<blocks, THREADS_PER_BLOCK>>>(
                 d_points, num_points, d_queries,
-                d_result_indices, d_result_distances,
+                d_result_candidates,
                 num_queries, d_validation
             );
             break;
         }
         case SHARED: {
-            const size_t smem_bytes = THREADS_PER_BLOCK * K
-                * (sizeof(size_t) + sizeof(float));
+            const size_t smem_bytes = THREADS_PER_BLOCK * K * sizeof(uint64_t);
             knn_query_shared<K><<<blocks, THREADS_PER_BLOCK, smem_bytes>>>(
                 d_points, num_points, d_queries, num_queries, d_validation
             );
@@ -91,15 +88,13 @@ static bool launch_query_kernel(
     cudaError_t err = cudaGetLastError();
     if (err != cudaSuccess) {
         printf("  [ERROR] Kernel launch failed: %s\n", cudaGetErrorString(err));
-        if (d_result_indices)   cudaFree(d_result_indices);
-        if (d_result_distances) cudaFree(d_result_distances);
+        if (d_result_candidates) cudaFree(d_result_candidates);
         return false;
     }
 
     cudaDeviceSynchronize();
 
-    if (d_result_indices)   cudaFree(d_result_indices);
-    if (d_result_distances) cudaFree(d_result_distances);
+    if (d_result_candidates) cudaFree(d_result_candidates);
     return true;
 }
 

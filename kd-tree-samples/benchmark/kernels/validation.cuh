@@ -11,7 +11,7 @@ template<int K_VAL>
 __device__ __inline__ void validate_knn(
     const Point<3> *tree, size_t num_points,
     const float *qp,
-    const size_t *my_indices,
+    const uint64_t *my_candidates,
     uint32_t *validation,
     int tid)
 {
@@ -33,7 +33,7 @@ __device__ __inline__ void validate_knn(
     // Check that it appears somewhere in the K results
     bool found = false;
     for (int k = 0; k < K_VAL; k++) {
-        if (my_indices[k] == min_idx) {
+        if (static_cast<uint32_t>(my_candidates[k]) == min_idx) { // low 32 bits = index
             found = true;
             break;
         }
