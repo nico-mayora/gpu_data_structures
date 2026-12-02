@@ -2,10 +2,66 @@
 #include "../../common/kdtree/constants.cuh"
 #include "../../common/kdtree/data.cuh"
 
-// validation[0] = threads completed
-// validation[1] = brute-force checks passed
-// validation[2] = brute-force checks failed
+enum ValidationCounter {
+    THREADS_COMPLETED,
+    CHECKS_PASSED,
+    CHECKS_FAILED,
+    NUM_VALIDATION_COUNTERS
+};
+
 #define VALIDATION_STRIDE 10000
+
+constexpr uint32_t EMPTY_SLOT_INDEX = 0xFFFFFFFFu;
+
+// Each candidate packs the squared distance in its high 32 bits and the point index in its low 32 bits.
+__device__ __inline__ uint32_t candidate_index(const uint64_t candidate) {
+    return static_cast<uint32_t>(candidate);
+}
+
+__device__ __inline__ float candidate_distance(const uint64_t candidate) {
+    return __uint_as_float(static_cast<uint32_t>(candidate >> 32));
+}
+
+// S is a correct KNN iff it holds min(K, N) distinct valid indices and every point strictly closer than the K-th
+// distance is in S. Ties at exactly the K-th distance are interchangeable.
+template<int K_VAL>
+__device__ __inline__ bool check_knn(
+    const Point<3> *tree, size_t num_points,
+    const float *qp,
+    const uint64_t *candidates)
+{
+    const size_t expected_neighbors = num_points < K_VAL ? num_points : K_VAL;
+    size_t returned_neighbors = 0;
+    float kth_distance = 0.f;
+
+    for (int k = 0; k < K_VAL; k++) {
+        const uint32_t idx = candidate_index(candidates[k]);
+        if (idx == EMPTY_SLOT_INDEX) continue;
+        if (idx >= num_points) return false;
+
+        const float distance = tree[idx].dist2(qp);
+        if (candidate_distance(candidates[k]) != distance) return false;
+
+        for (int j = 0; j < k; j++)
+            if (candidate_index(candidates[j]) == idx) return false;
+
+        kth_distance = fmaxf(kth_distance, distance);
+        returned_neighbors++;
+    }
+    if (returned_neighbors != expected_neighbors) return false;
+
+    size_t returned_closer = 0;
+    for (int k = 0; k < K_VAL; k++)
+        if (candidate_index(candidates[k]) != EMPTY_SLOT_INDEX && candidate_distance(candidates[k]) < kth_distance)
+            returned_closer++;
+
+    size_t all_closer = 0;
+    for (size_t i = 0; i < num_points; i++)
+        if (tree[i].dist2(qp) < kth_distance)
+            all_closer++;
+
+    return all_closer == returned_closer;
+}
 
 template<int K_VAL>
 __device__ __inline__ void validate_knn(
@@ -15,30 +71,10 @@ __device__ __inline__ void validate_knn(
     uint32_t *validation,
     int tid)
 {
-    atomicAdd(&validation[0], 1);
+    atomicAdd(&validation[THREADS_COMPLETED], 1);
 
     if (tid % VALIDATION_STRIDE != 0) return;
 
-    // Brute-force find the actual closest point
-    float min_dist = INFTY;
-    size_t min_idx = 0;
-    for (size_t i = 0; i < num_points; i++) {
-        float d = tree[i].dist2(qp);
-        if (d < min_dist) {
-            min_dist = d;
-            min_idx = i;
-        }
-    }
-
-    // Check that it appears somewhere in the K results
-    bool found = false;
-    for (int k = 0; k < K_VAL; k++) {
-        if (static_cast<uint32_t>(my_candidates[k]) == min_idx) { // low 32 bits = index
-            found = true;
-            break;
-        }
-    }
-
-    if (found) atomicAdd(&validation[1], 1);
-    else       atomicAdd(&validation[2], 1);
+    if (check_knn<K_VAL>(tree, num_points, qp, my_candidates)) atomicAdd(&validation[CHECKS_PASSED], 1);
+    else                                                       atomicAdd(&validation[CHECKS_FAILED], 1);
 }

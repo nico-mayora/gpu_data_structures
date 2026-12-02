@@ -132,8 +132,8 @@ static void run_benchmark(Generator generator, MemoryStrategy strategy) {
     cudaMemcpy(d_queries, h_queries, sizeof(float) * NUM_QUERIES * 3, cudaMemcpyHostToDevice);
 
     uint32_t *d_validation = nullptr;
-    cudaMalloc(&d_validation, 3 * sizeof(uint32_t));
-    cudaMemset(d_validation, 0, 3 * sizeof(uint32_t));
+    cudaMalloc(&d_validation, NUM_VALIDATION_COUNTERS * sizeof(uint32_t));
+    cudaMemset(d_validation, 0, NUM_VALIDATION_COUNTERS * sizeof(uint32_t));
 
     cudaEventRecord(t0);
     bool launched = launch_query_kernel(
@@ -148,20 +148,20 @@ static void run_benchmark(Generator generator, MemoryStrategy strategy) {
         printf("  Total query time: %.3f ms\n", (double)query_ms);
         printf("  Avg per query:    %.4f us\n", (double)(query_ms * 1000.0f) / NUM_QUERIES);
 
-        uint32_t h_val[3];
-        cudaMemcpy(h_val, d_validation, 3 * sizeof(uint32_t), cudaMemcpyDeviceToHost);
+        uint32_t h_val[NUM_VALIDATION_COUNTERS];
+        cudaMemcpy(h_val, d_validation, NUM_VALIDATION_COUNTERS * sizeof(uint32_t), cudaMemcpyDeviceToHost);
 
-        uint32_t completed = h_val[0];
-        uint32_t passed    = h_val[1];
-        uint32_t failed    = h_val[2];
+        uint32_t completed = h_val[THREADS_COMPLETED];
+        uint32_t passed    = h_val[CHECKS_PASSED];
+        uint32_t failed    = h_val[CHECKS_FAILED];
 
         if (completed != (uint32_t)NUM_QUERIES)
             printf("  [WARNING] Only %u / %d threads completed\n", completed, NUM_QUERIES);
 
         if (failed > 0)
-            printf("  [FAIL] Closest-point check: %u / %u FAILED\n", failed, passed + failed);
+            printf("  [FAIL] KNN check: %u / %u FAILED\n", failed, passed + failed);
         else if (passed > 0)
-            printf("  Validation: %u / %u closest-point checks passed\n", passed, passed + failed);
+            printf("  Validation: %u / %u KNN checks passed\n", passed, passed + failed);
     } else {
         printf("  [SKIPPED] Queries not run due to launch failure\n");
     }
