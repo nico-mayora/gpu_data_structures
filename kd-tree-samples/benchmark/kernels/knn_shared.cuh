@@ -10,6 +10,7 @@ __global__ void knn_query_shared(
     const size_t    num_points,
     const float    *query_positions,
     const int       num_queries,
+    const int       num_validated_queries,
     uint32_t       *validation)
 {
     extern __shared__ uint64_t block_candidates[];
@@ -27,5 +28,5 @@ __global__ void knn_query_shared(
     HeapQueryResult<K_VAL> result(my_candidates);
     knn<Point<3>, HeapQueryResult<K_VAL>>(qp, tree, num_points, &result);
 
-    validate_knn<K_VAL>(tree, num_points, qp, my_candidates, validation, tid);
+    validate_knn<K_VAL>(tree, num_points, qp, my_candidates, validation, tid, num_queries, num_validated_queries);
 }

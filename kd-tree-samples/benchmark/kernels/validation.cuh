@@ -9,8 +9,6 @@ enum ValidationCounter {
     NUM_VALIDATION_COUNTERS
 };
 
-#define VALIDATION_STRIDE 10000
-
 constexpr uint32_t EMPTY_SLOT_INDEX = 0xFFFFFFFFu;
 
 // Each candidate packs the squared distance in its high 32 bits and the point index in its low 32 bits.
@@ -69,11 +67,14 @@ __device__ __inline__ void validate_knn(
     const float *qp,
     const uint64_t *my_candidates,
     uint32_t *validation,
-    int tid)
+    int tid, int num_queries, int num_validated_queries)
 {
     atomicAdd(&validation[THREADS_COMPLETED], 1);
 
-    if (tid % VALIDATION_STRIDE != 0) return;
+    // Validate num_validated_queries equally spaced queries.
+    if (num_validated_queries <= 0) return;
+    const int stride = max(1, num_queries / num_validated_queries);
+    if (tid % stride != 0 || tid / stride >= num_validated_queries) return;
 
     if (check_knn<K_VAL>(tree, num_points, qp, my_candidates)) atomicAdd(&validation[CHECKS_PASSED], 1);
     else                                                       atomicAdd(&validation[CHECKS_FAILED], 1);

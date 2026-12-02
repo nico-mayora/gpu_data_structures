@@ -13,7 +13,11 @@
 
 // Query Params
 #define K            500
+// Intentionally high, to load the GPU like a real workload: many threads querying at once, competing for
+// memory bandwidth and caches.
 #define NUM_QUERIES  1000000
+// How many of those queries (equally spaced) are checked against brute force.
+#define NUM_VALIDATED_QUERIES 100
 #define THREADS_PER_BLOCK 256
 
 enum MemoryStrategy { LOCAL, GLOBAL, SHARED };
@@ -63,7 +67,7 @@ static bool launch_query_kernel(
     switch (strategy) {
         case LOCAL: {
             knn_query_local<K><<<blocks, THREADS_PER_BLOCK>>>(
-                d_points, num_points, d_queries, num_queries, d_validation
+                d_points, num_points, d_queries, num_queries, NUM_VALIDATED_QUERIES, d_validation
             );
             break;
         }
@@ -72,14 +76,14 @@ static bool launch_query_kernel(
             knn_query_global<K><<<blocks, THREADS_PER_BLOCK>>>(
                 d_points, num_points, d_queries,
                 d_result_candidates,
-                num_queries, d_validation
+                num_queries, NUM_VALIDATED_QUERIES, d_validation
             );
             break;
         }
         case SHARED: {
             const size_t smem_bytes = THREADS_PER_BLOCK * K * sizeof(uint64_t);
             knn_query_shared<K><<<blocks, THREADS_PER_BLOCK, smem_bytes>>>(
-                d_points, num_points, d_queries, num_queries, d_validation
+                d_points, num_points, d_queries, num_queries, NUM_VALIDATED_QUERIES, d_validation
             );
             break;
         }
@@ -102,7 +106,7 @@ static void run_benchmark(Generator generator, MemoryStrategy strategy) {
     const size_t total_points = (size_t)SIDE_DENSITY * SIDE_DENSITY * SIDE_DENSITY;
 
     printf("--- %s | %s ---\n", generator_name(generator), strategy_name(strategy));
-    printf("  Points: %zu   K: %d   Queries: %d\n", total_points, K, NUM_QUERIES);
+    printf("  Points: %zu   K: %d   Queries: %d   Validated: %d\n", total_points, K, NUM_QUERIES, NUM_VALIDATED_QUERIES);
 
     auto *h_points = new Point<3>[total_points];
     generate_points(generator, h_points, SIDE_DENSITY, SIDE_LENGTH);
