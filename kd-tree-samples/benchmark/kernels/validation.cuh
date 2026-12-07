@@ -11,6 +11,23 @@ enum ValidationCounter {
 
 constexpr uint32_t EMPTY_SLOT_INDEX = 0xFFFFFFFFu;
 
+// Thread i answers query i * stride: stride 1 for the measured launch, larger for the validation launch.
+struct QueryLaunch {
+    const Point<3> *tree;
+    uint32_t        num_points;
+    const float    *query_positions;
+    int             count;
+    int             stride;
+    uint32_t       *validation; // only used by VALIDATE=true kernels
+};
+
+__device__ __inline__ void load_query(const QueryLaunch &args, const int i, float qp[3]) {
+    const size_t q = (size_t)i * args.stride;
+    qp[0] = args.query_positions[q * 3 + 0];
+    qp[1] = args.query_positions[q * 3 + 1];
+    qp[2] = args.query_positions[q * 3 + 2];
+}
+
 // Each candidate packs the squared distance in its high 32 bits and the point index in its low 32 bits.
 __device__ __inline__ uint32_t candidate_index(const uint64_t candidate) {
     return static_cast<uint32_t>(candidate);
@@ -61,21 +78,15 @@ __device__ __inline__ bool check_knn(
     return all_closer == returned_closer;
 }
 
+// Counts one passed/failed check. Only the validation launch (VALIDATE=true) calls this.
 template<int K_VAL>
 __device__ __inline__ void validate_knn(
     const Point<3> *tree, size_t num_points,
     const float *qp,
     const uint64_t *my_candidates,
-    uint32_t *validation,
-    int tid, int num_queries, int num_validated_queries)
+    uint32_t *validation)
 {
     atomicAdd(&validation[THREADS_COMPLETED], 1);
-
-    // Validate num_validated_queries equally spaced queries.
-    if (num_validated_queries <= 0) return;
-    const int stride = max(1, num_queries / num_validated_queries);
-    if (tid % stride != 0 || tid / stride >= num_validated_queries) return;
-
     if (check_knn<K_VAL>(tree, num_points, qp, my_candidates)) atomicAdd(&validation[CHECKS_PASSED], 1);
     else                                                       atomicAdd(&validation[CHECKS_FAILED], 1);
 }

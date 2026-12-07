@@ -5,27 +5,20 @@
 
 // Each thread declares its own candidate array as a local variable.
 // These live in registers or spill to local memory.
-template<int K_VAL>
-__global__ void knn_query_local(
-    const Point<3> *tree,
-    const size_t    num_points,
-    const float    *query_positions,
-    const int       num_queries,
-    const int       num_validated_queries,
-    uint32_t       *validation)
+// VALIDATE=false is the measured kernel; VALIDATE=true is launched separately, after measuring, on a subset of queries.
+template<int K_VAL, bool VALIDATE>
+__global__ void knn_query_local(const QueryLaunch args)
 {
-    const int tid = threadIdx.x + blockIdx.x * blockDim.x;
-    if (tid >= num_queries) return;
+    const int i = threadIdx.x + blockIdx.x * blockDim.x;
+    if (i >= args.count) return;
 
-    const float qp[3] = {
-        query_positions[tid * 3 + 0],
-        query_positions[tid * 3 + 1],
-        query_positions[tid * 3 + 2]
-    };
+    float qp[3];
+    load_query(args, i, qp);
 
     uint64_t my_candidates[K_VAL];
     HeapQueryResult<K_VAL> result(my_candidates);
-    knn<Point<3>, HeapQueryResult<K_VAL>>(qp, tree, num_points, &result);
+    knn<Point<3>, HeapQueryResult<K_VAL>>(qp, args.tree, args.num_points, &result);
 
-    validate_knn<K_VAL>(tree, num_points, qp, my_candidates, validation, tid, num_queries, num_validated_queries);
+    if constexpr (VALIDATE)
+        validate_knn<K_VAL>(args.tree, args.num_points, qp, my_candidates, args.validation);
 }
