@@ -3,35 +3,22 @@
 #include "../../common/kdtree/data.cuh"
 #include "validation.cuh"
 
-// Each thread declares its own indices/distances arrays as local variables.
+// Each thread declares its own candidate array as a local variable.
 // These live in registers or spill to local memory.
-template<int K_VAL>
-__global__ void knn_query_local(
-    const Point<3> *tree,
-    const size_t    num_points,
-    const float    *query_positions,
-    const int       num_queries,
-    uint32_t       *validation)
+// VALIDATE=false is the measured kernel; VALIDATE=true is launched separately, after measuring, on a subset of queries.
+template<int K_VAL, bool VALIDATE>
+__global__ void knn_query_local(const QueryLaunch args)
 {
-    const int tid = threadIdx.x + blockIdx.x * blockDim.x;
-    if (tid >= num_queries) return;
+    const int i = threadIdx.x + blockIdx.x * blockDim.x;
+    if (i >= args.count) return;
 
-    const float qp[3] = {
-        query_positions[tid * 3 + 0],
-        query_positions[tid * 3 + 1],
-        query_positions[tid * 3 + 2]
-    };
+    float qp[3];
+    load_query(args, i, qp);
 
-    size_t my_indices[K_VAL];
-    float  my_distances[K_VAL];
+    uint64_t my_candidates[K_VAL];
+    HeapQueryResult<K_VAL> result(my_candidates);
+    knn<Point<3>, HeapQueryResult<K_VAL>>(qp, args.tree, args.num_points, &result);
 
-    for (int k = 0; k < K_VAL; k++) {
-        my_indices[k]   = 0;
-        my_distances[k] = INFTY;
-    }
-
-    HeapQueryResult<K_VAL> result{my_indices, my_distances};
-    knn<K_VAL, Point<3>, HeapQueryResult<K_VAL>>(qp, tree, num_points, &result);
-
-    validate_knn<K_VAL>(tree, num_points, qp, my_indices, validation, tid);
+    if constexpr (VALIDATE)
+        validate_knn<K_VAL>(args.tree, args.num_points, qp, my_candidates, args.validation);
 }

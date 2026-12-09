@@ -1,0 +1,37 @@
+﻿=== KD-Tree Benchmark ===
+  GPU: NVIDIA GeForce RTX 3060 Ti (sm_86, 38 SMs, 1536 threads/SM, shared/block 49152 B)
+  Generator: CUBE   Side length: 10.0   Side density: 100   Points: 1000000
+  Queries: 1000000   Validated: 1000   Repetitions: 5 (+1 warm-up, median reported)
+  LOCAL/GLOBAL: 256 threads/block. SHARED: largest multiple of 32 <= 256 with threads*K*8 B <= limit.
+
+  Build time: 93.498 ms
+
+LOCAL         K=4     thr=256 smem=0      regs=23  local=48    occ=1.000 | median    31.888 ms (min    31.712, max    32.827)   0.0319 us/query | valid 1000/1000
+GLOBAL        K=4     thr=256 smem=0      regs=26  local=0     occ=1.000 | median    24.456 ms (min    24.315, max    25.129)   0.0245 us/query | valid 1000/1000
+SHARED        K=4     thr=256 smem=8192   regs=23  local=0     occ=1.000 | median    20.955 ms (min    20.944, max    21.809)   0.0210 us/query | valid 1000/1000
+LOCAL         K=16    thr=256 smem=0      regs=23  local=144   occ=1.000 | median   115.088 ms (min   115.071, max   115.376)   0.1151 us/query | valid 1000/1000
+GLOBAL        K=16    thr=256 smem=0      regs=26  local=0     occ=1.000 | median    99.062 ms (min    98.117, max    99.820)   0.0991 us/query | valid 1000/1000
+SHARED        K=16    thr=256 smem=32768  regs=23  local=0     occ=0.500 | median    54.451 ms (min    54.081, max    55.601)   0.0545 us/query | valid 1000/1000
+LOCAL         K=24    thr=256 smem=0      regs=23  local=208   occ=1.000 | median   171.822 ms (min   171.258, max   174.420)   0.1718 us/query | valid 1000/1000
+GLOBAL        K=24    thr=256 smem=0      regs=26  local=0     occ=1.000 | median   163.190 ms (min   162.930, max   164.339)   0.1632 us/query | valid 1000/1000
+SHARED        K=24    thr=256 smem=49152  regs=23  local=0     occ=0.333 | median    64.564 ms (min    63.929, max    64.640)   0.0646 us/query | valid 1000/1000
+LOCAL         K=48    thr=256 smem=0      regs=23  local=400   occ=1.000 | median   360.351 ms (min   357.785, max   361.286)   0.3604 us/query | valid 1000/1000
+GLOBAL        K=48    thr=256 smem=0      regs=26  local=0     occ=1.000 | median   391.847 ms (min   388.981, max   392.472)   0.3918 us/query | valid 1000/1000
+SHARED        K=48    thr=128 smem=49152  regs=23  local=0     occ=0.167 | median   122.329 ms (min   121.787, max   122.573)   0.1223 us/query | valid 1000/1000
+LOCAL         K=64    thr=256 smem=0      regs=23  local=528   occ=1.000 | median   485.172 ms (min   484.055, max   486.185)   0.4852 us/query | valid 1000/1000
+GLOBAL        K=64    thr=256 smem=0      regs=26  local=0     occ=1.000 | median   512.324 ms (min   511.466, max   513.923)   0.5123 us/query | valid 1000/1000
+SHARED        K=64    thr=96  smem=49152  regs=23  local=0     occ=0.125 | median   179.365 ms (min   178.560, max   181.240)   0.1794 us/query | valid 1000/1000
+LOCAL         K=128   thr=256 smem=0      regs=23  local=1040  occ=1.000 | median   995.839 ms (min   994.984, max   996.604)   0.9958 us/query | valid 1000/1000
+GLOBAL        K=128   thr=256 smem=0      regs=26  local=0     occ=1.000 | median  1278.232 ms (min  1276.847, max  1281.409)   1.2782 us/query | valid 1000/1000
+SHARED        K=128   thr=32  smem=32768  regs=23  local=0     occ=0.062 | median   516.781 ms (min   516.208, max   517.911)   0.5168 us/query | valid 1000/1000
+LOCAL         K=256   thr=256 smem=0      regs=23  local=2064  occ=1.000 | median  2072.148 ms (min  2070.735, max  2074.153)   2.0721 us/query | valid 1000/1000
+GLOBAL        K=256   thr=256 smem=0      regs=26  local=0     occ=1.000 | median  2775.298 ms (min  2772.836, max  2777.022)   2.7753 us/query | valid 1000/1000
+SHARED        K=256   does not fit: 2048 B per thread, not even one warp fits in the shared memory limit
+LOCAL         K=512   thr=256 smem=0      regs=23  local=4112  occ=1.000 | median  4671.050 ms (min  4667.804, max  4673.556)   4.6710 us/query | valid 1000/1000
+GLOBAL        K=512   thr=256 smem=0      regs=26  local=0     occ=1.000 | median  6466.477 ms (min  6464.205, max  6471.128)   6.4665 us/query | valid 1000/1000
+SHARED        K=512   does not fit: 4096 B per thread, not even one warp fits in the shared memory limit
+LOCAL         K=1024  thr=256 smem=0      regs=23  local=8208  occ=1.000 | median  9805.508 ms (min  9802.948, max  9810.344)   9.8055 us/query | valid 1000/1000
+GLOBAL        K=1024  does not fit: 7812 MB of candidates, 6708 MB free on the device
+SHARED        K=1024  does not fit: 8192 B per thread, not even one warp fits in the shared memory limit
+
+=== Benchmark Complete: all validations passed ===
