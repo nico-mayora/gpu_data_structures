@@ -20,12 +20,11 @@ over up to 10⁷ photons, so brute force (`O(N·Q)`) is out of the question. Mos
 frame time goes to the photon search, not to the ray tracing.
 
 GPUs have RT cores for ray tracing, but nothing that speeds up KNN, so the search structure
-has to be written by hand and tuned to the hardware. We first tried an existing GPU kd-tree
-library and found it hard to follow and to adapt. PhotonTree aims to be:
+has to be written by hand and tuned to the hardware. PhotonTree aims to be:
 
 - **Exact**: returns the true K nearest points, not approximate ones.
 - **Callable from device code**: any CUDA kernel or OptiX program can run a query directly.
-- **Free of allocations**: the caller supplies the candidate buffer, so it works inside OptiX.
+- **Free of allocations**: the caller supplies the candidate buffer.
 - **Predictable**: `K` is a compile-time constant, so memory and register use are fixed.
 - **Generic**: works with any point type that meets a tiny interface.
 - **Readable**: the whole library is about 340 lines across 4 headers.
@@ -36,10 +35,10 @@ library and found it hard to follow and to adapt. PhotonTree aims to be:
 |---|---|
 | **Implicit layout** | The tree is a *complete* binary tree stored level by level in a flat array. The children of `i` are `2i+1` and `2i+2`. There are no pointers and no per-node metadata, and each node is exactly one point. |
 | **In-place build** | `build_kd_tree` reorders your device array into tree order using Wald's level-by-level tag-based construction. The tree *is* your array, permuted. |
-| **Cyclic split axis** | Level `l` splits on dimension `l mod d`, so the split axis comes from the index and is never stored. |
+| **Cyclic split axis** | Split dimension cycles across levels: level `l` splits on dimension `l mod d`; the split axis comes from the index and is never stored. |
 | **Stack-free traversal** | The traversal uses parent/child index arithmetic, so it needs no stack and no recursion. That leaves per-thread memory free for the candidate list. |
 | **Packed candidates** | Each candidate is one `uint64_t`: the distance in the high 32 bits and the index in the low 32. A single integer comparison orders candidates by distance. |
-| **Swappable candidate lists** | `FixedQueryResult<K>` keeps a sorted array and `HeapQueryResult<K>` keeps a max-heap. The buffer can live in local, global or shared memory, whichever the caller picks. |
+| **Swappable candidate lists** | `FixedQueryResult<K>` keeps a sorted array and `HeapQueryResult<K>` keeps a max-heap. The buffer can live in local, global or shared memory, whichever the caller picks. You can even bring your own. |
 
 ## Using the library
 
@@ -47,7 +46,7 @@ The library lives in [`kd-tree-samples/common/kdtree/`](kd-tree-samples/common/k
 
 | Header | Contents |
 |---|---|
-| `builder.cuh` | `build_kd_tree(P* d_points, size_t N)`: host function that builds the tree in place |
+| `builder.cuh` | `build_kd_tree(P* d_points, size_t N)`: host function that builds the tree **in place** |
 | `queries.cuh` | `knn`, `fcp` (K = 1) and `get_closest_k_points_in_range`, plus the result types |
 | `data.cuh` | `Point<DIM>`, a reference point type |
 | `constants.cuh` | Shared constants |
@@ -58,15 +57,16 @@ Any type with `coords`, `dist2` and `dimension` works. Other fields come along a
 
 ```cpp
 struct Photon {
-    float coords[3];             // required
-    float3 power, direction;     // payload: ignored by the tree, moved during the build
+    static constexpr int dimension = 3; // required
+    float coords[dimension];            // required
+    float3 power, direction;            // payload: ignored by the tree, moved during the build
 
     __device__ float dist2(const float *x) const {   // required: squared distance
         float a = 0.f;
         for (int i = 0; i < 3; ++i) { float d = coords[i] - x[i]; a += d * d; }
         return a;
     }
-    static constexpr int dimension = 3;              // required
+
 };
 ```
 
