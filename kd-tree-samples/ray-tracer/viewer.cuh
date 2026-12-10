@@ -16,6 +16,9 @@ struct Viewer : owl::viewer::OWLViewer {
     void key(char key, const owl::vec2i &where) override; // 'P' screenshot, 'H' toggle HUD
 
     bool visible = true;
+    // The scene's film resolution. Headless runs render at exactly this size, even when the
+    // OS clamps the (hidden) window to the screen.
+    owl::vec2i requestedSize { 0 };
     bool benchmarkMode = false;
     std::vector<float> benchmarkTimes;
 

@@ -36,6 +36,7 @@ struct RayGenData {
     int tonemap;
     int area_light_samples;
     float global_gather_radius;   // <= 0: unbounded
+    float gather_refine;          // <= 0: off (see World::image.gather_refine)
 
     Photon *photon_map;
     PhotonCoord *photon_coords;

@@ -21,6 +21,7 @@ Viewer::Viewer(const World *world, std::string scene_name, bool benchmark, bool 
       benchmarkMode(benchmark),
       visible(visible)
 {
+    requestedSize = world->cam->image.resolution;
     context = owlContextCreate(nullptr, 1);
     owlContextSetRayTypeCount(context, RAY_TYPES_COUNT);
     OWLModule module = owlModuleCreate(context, pathTracer_ptx);
@@ -133,6 +134,7 @@ Viewer::Viewer(const World *world, std::string scene_name, bool benchmark, bool 
         { "tonemap", OWL_INT, OWL_OFFSETOF(RayGenData,tonemap)},
         { "area_light_samples", OWL_INT, OWL_OFFSETOF(RayGenData,area_light_samples)},
         { "global_gather_radius", OWL_FLOAT, OWL_OFFSETOF(RayGenData,global_gather_radius)},
+        { "gather_refine", OWL_FLOAT, OWL_OFFSETOF(RayGenData,gather_refine)},
         { "photon_map", OWL_RAW_POINTER, OWL_OFFSETOF(RayGenData,photon_map)},
         { "photon_coords", OWL_RAW_POINTER, OWL_OFFSETOF(RayGenData,photon_coords)},
         { "num_photons", OWL_INT, OWL_OFFSETOF(RayGenData,num_photons)},
@@ -178,6 +180,7 @@ Viewer::Viewer(const World *world, std::string scene_name, bool benchmark, bool 
     owlRayGenSet1i(rayGen, "tonemap", world->cam->image.tonemap);
     owlRayGenSet1i(rayGen, "area_light_samples", world->cam->image.area_light_samples);
     owlRayGenSet1f(rayGen, "global_gather_radius", world->cam->image.global_gather_radius);
+    owlRayGenSet1f(rayGen, "gather_refine", world->cam->image.gather_refine);
     owlRayGenSetPointer(rayGen, "photon_map", world->photon_map);
     owlRayGenSetPointer(rayGen, "photon_coords", world->photon_coords);
     owlRayGenSet1i(rayGen, "num_photons", world->num_photons);
@@ -308,8 +311,13 @@ void Viewer::draw()
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
-void Viewer::resize(const owl::vec2i &newSize)
+void Viewer::resize(const owl::vec2i &windowSize)
 {
+    // Windows clamps windows to the screen, hidden ones included. Headless runs ignore the
+    // window and render at the scene's resolution; the GL display texture may be larger
+    // than the window it is never shown in.
+    const owl::vec2i newSize = (!visible && requestedSize.x > 0 && requestedSize.y > 0)
+                                   ? requestedSize : windowSize;
     OWLViewer::resize(newSize);
 
     const size_t n = static_cast<size_t>(newSize.x) * newSize.y;

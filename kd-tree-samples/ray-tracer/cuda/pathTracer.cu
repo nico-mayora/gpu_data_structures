@@ -11,7 +11,8 @@ owl::vec3f gather_photons(const owl::vec3f &query_pos,
                           const PhotonCoord *coord_map,
                           const int num_photons,
                           const PerRayData &prd,
-                          const float max_radius = INFTY) {
+                          const float max_radius = INFTY,
+                          float *radius_out = nullptr) {
     constexpr float k_filter = 1.f;
     constexpr float inv_k = 1.f / k_filter;
 #if defined(CUBIC)
@@ -37,6 +38,7 @@ owl::vec3f gather_photons(const owl::vec3f &query_pos,
                           ? max_radius * max_radius
                           : result.getQueryRadiusSqr();
     const float inv_radius = 1.f / sqrtf(radiusSqr);
+    if (radius_out) *radius_out = sqrtf(radiusSqr);
     const float inv_normalization = 1.0f / (M_PI * radiusSqr * kernel_factor);
 
     owl::vec3f illumination = 0.f;
@@ -74,10 +76,29 @@ bool passes_through(const PerRayData &prd, Random &random) {
     return prd.hpMaterial->opacity < 1.f && random() >= prd.hpMaterial->opacity;
 }
 
+constexpr float CAUSTIC_GATHER_RADIUS = 0.1f;
+
+// Direct light at a refined gather vertex. Kept out of line: inlined into each
+// final_gather_ray call site, its shadow-ray state grows the ray-generation stack frame past
+// OWL's fixed 2 KB continuation stack (CUDA error 718). Caustics are left out here for the
+// same reason: a second k-d tree search (traversal stack + heap) does not fit, and caustic
+// light reflected once more off a diffuse surface is a tiny share of the image.
+__noinline__ __device__
+owl::vec3f refine_local_shading(const RayGenData &self, PerRayData &sprd) {
+    return calculateDirectIllumination(self, sprd);
+}
+
 // Follows a ray through specular surfaces until it lands on a diffuse one, and returns the
 // photon-map radiance estimate there. Emission is only counted when `include_emission`:
 // for diffuse final-gather rays direct light is already handled by shadow rays (and
 // light->specular->here paths by the caustic map); for coat reflections it is not.
+//
+// Refinement (opt-in, `gather_refine` > 0): when the last segment is shorter than
+// gather_refine times the photon search radius at the hit, the photon estimate's blotches
+// and corner bias would show up almost unfiltered (corners, contact areas). The hit is then
+// shaded like a camera hit instead: direct light + one more cosine-weighted
+// gather ray. That ray continues this loop (no nested trace, so the OptiX stack does not
+// grow) and ends in a plain photon estimate; a path refines at most once.
 inline __device__
 owl::vec3f final_gather_ray(const RayGenData &self, owl::vec3f origin, owl::vec3f dir,
                             Random &random, const bool include_emission = false,
@@ -85,15 +106,18 @@ owl::vec3f final_gather_ray(const RayGenData &self, owl::vec3f origin, owl::vec3
     owl::vec3f throughput = 1.f;
     owl::vec3f result = 0.f;
     owl::vec3f prev_pos = origin;
+    bool emission = include_emission;
+    bool may_refine = self.gather_refine > 0.f;
 
     for (int32_t i = 0; i < self.depth; ++i) {
         PerRayData sprd;
+        const owl::vec3f seg_origin = origin;
         trace_primary(self, origin, dir, sprd);
 
         if (sprd.event == MISS)
-            return include_emission ? result + throughput * sprd.missColour : result;
+            return emission ? result + throughput * sprd.missColour : result;
 
-        if (include_emission)
+        if (emission)
             result += throughput * sprd.emission * emission_mis_weight(self, sprd, prev_pos, bsdf_pdf);
 
         origin = sprd.hitPoint;
@@ -101,17 +125,33 @@ owl::vec3f final_gather_ray(const RayGenData &self, owl::vec3f origin, owl::vec3
             continue;
 
         if (sprd.event == SCATTER_DIFFUSE) {
-            if (self.num_photons > 0)
-                result += throughput * gather_photons<K_GLOBAL_PHOTONS>(
-                    sprd.hitPoint, self.photon_map, self.photon_coords, self.num_photons, sprd,
-                    self.global_gather_radius > 0.f ? self.global_gather_radius : INFTY);
-            return result;
+            if (self.num_photons == 0) return result;
+            float radius = 0.f;
+            const owl::vec3f estimate = gather_photons<K_GLOBAL_PHOTONS>(
+                sprd.hitPoint, self.photon_map, self.photon_coords, self.num_photons, sprd,
+                self.global_gather_radius > 0.f ? self.global_gather_radius : INFTY, &radius);
+            if (!may_refine || !(length(sprd.hitPoint - seg_origin) < self.gather_refine * radius))
+                return result + throughput * estimate;
+
+            // Refine: shade this vertex like a camera hit, then gather once more.
+            sprd.pixelSeed = uint32_t(random() * 4294967040.f); // fresh light-sample sequence
+            sprd.sampleIndex = 0;
+            result += throughput * refine_local_shading(self, sprd);
+            throughput *= sprd.albedo;
+            if (throughput.x <= 0.f && throughput.y <= 0.f && throughput.z <= 0.f)
+                return result;
+            dir = cosine_weighted_hemisphere_uv(sprd.normalAtHp, random(), random());
+            prev_pos = sprd.hitPoint;
+            bsdf_pdf = PDF_DELTA;
+            emission = false;   // a diffuse gather: direct light was just added via shadow rays
+            may_refine = false;
+            continue;
         }
 
         // Glossy reflections of emitters (e.g. a worktop mirroring the window via the steel
         // splashback): sample the lights here too, MIS-weighted with the BSDF sample.
         const Material &m = *sprd.hpMaterial;
-        if (include_emission && m.matType == CONDUCTOR && m.roughness >= GGX_MIN_ALPHA)
+        if (emission && m.matType == CONDUCTOR && m.roughness >= GGX_MIN_ALPHA)
             result += throughput * sprd.albedo * glossy_direct(self, sprd, -dir, m.roughness, -1.f, random);
 
         throughput *= sample_specular(sprd, dir, random, bsdf_pdf);
@@ -220,7 +260,6 @@ owl::vec3f trace_path(const RayGenData &self, owl::Ray &ray, PerRayData &prd,
             }
         }
 
-        constexpr float CAUSTIC_GATHER_RADIUS = 0.1f;
         owl::vec3f caustic_term = 0.f;
         if (self.num_caustic > 0) {
             caustic_term = gather_photons<K_CAUSTIC_PHOTONS>(

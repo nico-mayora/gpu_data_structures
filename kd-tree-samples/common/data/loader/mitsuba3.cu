@@ -123,6 +123,9 @@ World *Mitsuba3Loader::load() {
     if (const auto it = defaultValues.find("global_gather_radius"); it != defaultValues.end()) {
         world->cam->image.global_gather_radius = resolveValue<float>(it->second);
     }
+    if (const auto it = defaultValues.find("gather_refine"); it != defaultValues.end()) {
+        world->cam->image.gather_refine = resolveValue<float>(it->second);
+    }
     if (const auto it = defaultValues.find("area_light_samples"); it != defaultValues.end()) {
         world->cam->image.area_light_samples = resolveValue<int>(it->second);
     }

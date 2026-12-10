@@ -128,6 +128,10 @@ struct Camera {
         bool denoise = false;       // OptiX denoiser on the displayed/saved image
         int area_light_samples = 1;
         float global_gather_radius = 0.f;   // 0 = unbounded k-NN search
+        // > 0: a gather ray shorter than gather_refine x the photon search radius at its hit
+        // is shaded with direct light + one more gather instead of the photon estimate
+        // (removes photon-map blotches in corners). 0 = off (old behaviour).
+        float gather_refine = 0.f;
         owl::vec2i resolution;
         float fov;
     } image;
