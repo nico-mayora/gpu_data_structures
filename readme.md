@@ -7,7 +7,7 @@ device code, millions of times per frame.
 To test it on a real workload, and to serve as a usage example, the repo also contains a **GPU photon mapper** built on
 OptiX + [OWL](https://github.com/owl-project/owl), which uses PhotonTree for every photon lookup.
 
-> Final project for the Computer Engineering degree at FIng (Universidad de la República), 2025.
+> Final project for the Computer Engineering degree at FIng (Universidad de la República), 2026.
 > *"Uso eficiente de GPU en estructuras jerárquicas de datos espaciales"*, by Franco Olivera and Nicolás Mayora Roth.
 
 ---
