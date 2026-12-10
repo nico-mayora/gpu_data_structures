@@ -179,4 +179,28 @@ See [`TEST_INSTRUCTIONS.md`](kd-tree-samples/TEST_INSTRUCTIONS.md) for the full 
 
 ## License
 
-[MIT](LICENSE) © 2025 Nicolás Mayora, Franco Olivera
+[MIT](LICENSE) © 2026 Nicolás Mayora, Franco Olivera
+
+## Gallery
+
+Scenes rendered with the photon mapper. Render times for these runs was capped at 5 minutes.
+
+**Bathroom**
+
+![Bathroom](imgs/bathroom.png)
+
+**Bathroom 2**
+
+![Bathroom 2](imgs/bathroom2.png)
+
+**Glass of water**
+
+![Glass of water](imgs/glass-of-water.png)
+
+**Kitchen**
+
+![Kitchen](imgs/kitchen.png)
+
+**Veach bidir**
+
+![Veach bidir](imgs/veach-bidir.png)
